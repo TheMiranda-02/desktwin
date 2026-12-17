@@ -1,4 +1,5 @@
-"""Agente de SecondPanel: vincula un teléfono y envía datos de la PC."""
+"""Agente de SecondPanel: vincula, envía datos y controla multimedia."""
+import ctypes
 import json
 import secrets
 import shutil
@@ -10,12 +11,18 @@ import psutil
 
 PORT = 8765
 TOKEN_FILE = Path.home() / ".secondpanel_token"
+MEDIA_KEYS = {"play": 0xB3, "next": 0xB0, "prev": 0xB1}
 code = f"{secrets.randbelow(10**6):06d}"
 attempts = 0
 
 
 def same(a, b):
     return secrets.compare_digest(a.encode(), b.encode())
+
+
+def press(key):
+    ctypes.windll.user32.keybd_event(key, 0, 0, 0)  # bajar
+    ctypes.windll.user32.keybd_event(key, 0, 2, 0)  # soltar
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -29,10 +36,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
+    def authorized(self):
         token = TOKEN_FILE.read_text() if TOKEN_FILE.exists() else ""
         sent = self.headers.get("Authorization", "")
-        if not token or not same(sent, f"Bearer {token}"):
+        return bool(token) and same(sent, f"Bearer {token}")
+
+    def do_GET(self):
+        if not self.authorized():
             return self.reply(401)
         if self.path == "/ping":
             return self.reply(200, {"name": socket.gethostname()})
@@ -50,6 +60,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global code, attempts
+        if self.path.startswith("/media/"):
+            if not self.authorized():
+                return self.reply(401)
+            key = MEDIA_KEYS.get(self.path.removeprefix("/media/"))
+            if key is None:
+                return self.reply(404)
+            press(key)
+            return self.reply(200)
         if self.path != "/pair":
             return self.reply(404)
         if attempts >= 5:

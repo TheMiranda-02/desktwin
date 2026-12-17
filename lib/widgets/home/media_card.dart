@@ -1,5 +1,7 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../theme/app_colors.dart';
 import '../glass_card.dart';
@@ -14,45 +16,46 @@ class MediaCard extends StatefulWidget {
 class _MediaCardState extends State<MediaCard> {
   bool playing = true;
 
+  Future<void> send(String action) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+    try {
+      final p = await SharedPreferences.getInstance();
+      final uri = Uri(
+        scheme: 'http',
+        host: p.getString('ip'),
+        port: p.getInt('port') ?? 8765,
+        path: '/media/$action',
+      );
+      final req = await client.postUrl(uri);
+      req.headers.set('Authorization', 'Bearer ${p.getString('token')}');
+      final res = await req.close().timeout(const Duration(seconds: 3));
+      await res.drain();
+      if (res.statusCode != 200) throw const HttpException('rechazado');
+      if (action == 'play' && mounted) setState(() => playing = !playing);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo enviar a la PC')),
+        );
+      }
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => GlassCard(
     child: Column(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
+        const Row(
           children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: low,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(Icons.music_note, color: steel),
-            ),
-            const SizedBox(width: 12),
+            Icon(Icons.music_note, size: 32, color: steel),
+            SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Reproduciendo',
-                    style: TextStyle(fontSize: 12, color: silver),
-                  ),
-                  Text(
-                    'Steel Horizon',
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.blinker(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                      color: text,
-                    ),
-                  ),
-                  const Text(
-                    'Kairo & Vesper',
-                    style: TextStyle(fontSize: 13, color: muted),
-                  ),
-                ],
+              child: Text(
+                'Multimedia de tu PC',
+                style: TextStyle(fontSize: 16, color: text),
               ),
             ),
           ],
@@ -65,16 +68,22 @@ class _MediaCardState extends State<MediaCard> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            IconButton(onPressed: () {}, icon: const Icon(Icons.skip_previous)),
+            IconButton(
+              onPressed: () => send('prev'),
+              icon: const Icon(Icons.skip_previous),
+            ),
             IconButton.filled(
-              onPressed: () => setState(() => playing = !playing),
+              onPressed: () => send('play'),
               style: IconButton.styleFrom(
                 backgroundColor: silver,
                 foregroundColor: surface,
               ),
               icon: Icon(playing ? Icons.pause : Icons.play_arrow),
             ),
-            IconButton(onPressed: () {}, icon: const Icon(Icons.skip_next)),
+            IconButton(
+              onPressed: () => send('next'),
+              icon: const Icon(Icons.skip_next),
+            ),
           ],
         ),
       ],
