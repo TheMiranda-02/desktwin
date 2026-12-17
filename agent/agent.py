@@ -1,17 +1,17 @@
 """Agente de SecondPanel: vincula, envía datos y controla multimedia."""
-import ctypes
 import json
 import secrets
 import shutil
 import socket
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import psutil
 
+import media
+
 PORT = 8765
 TOKEN_FILE = Path.home() / ".secondpanel_token"
-MEDIA_KEYS = {"play": 0xB3, "next": 0xB0, "prev": 0xB1}
 code = f"{secrets.randbelow(10**6):06d}"
 attempts = 0
 
@@ -20,13 +20,11 @@ def same(a, b):
     return secrets.compare_digest(a.encode(), b.encode())
 
 
-def press(key):
-    ctypes.windll.user32.keybd_event(key, 0, 0, 0)  # bajar
-    ctypes.windll.user32.keybd_event(key, 0, 2, 0)  # soltar
-
-
 class Handler(BaseHTTPRequestHandler):
     timeout = 5
+
+    def log_message(self, *args):
+        pass  # Sin una línea en la consola por cada consulta.
 
     def reply(self, status, data=None):
         body = json.dumps(data or {}).encode()
@@ -46,6 +44,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         if self.path == "/ping":
             return self.reply(200, {"name": socket.gethostname()})
+        if self.path == "/media":
+            return self.reply(200, media.now_playing())
         if self.path == "/stats":
             ram = psutil.virtual_memory()
             disk = shutil.disk_usage(Path.home().anchor)
@@ -63,10 +63,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/media/"):
             if not self.authorized():
                 return self.reply(401)
-            key = MEDIA_KEYS.get(self.path.removeprefix("/media/"))
+            key = media.KEYS.get(self.path.removeprefix("/media/"))
             if key is None:
                 return self.reply(404)
-            press(key)
+            media.press(key)
             return self.reply(200)
         if self.path != "/pair":
             return self.reply(404)
@@ -100,7 +100,7 @@ def local_ip():
 
 if __name__ == "__main__":
     ip = local_ip()
-    server = HTTPServer(("0.0.0.0", PORT), Handler)
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     print(f"IP: {ip}   Código: {code}")
     try:
         import qrcode
