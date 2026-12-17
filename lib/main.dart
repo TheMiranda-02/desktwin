@@ -1,0 +1,26 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'screens/pairing_screen.dart';
+import 'theme/app_colors.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+  runApp(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: surface,
+        colorScheme: const ColorScheme.dark(primary: steel, surface: card),
+        textTheme: GoogleFonts.ubuntuTextTheme(ThemeData.dark().textTheme),
+      ),
+      home: const PairingScreen(),
+    ),
+  );
+}
