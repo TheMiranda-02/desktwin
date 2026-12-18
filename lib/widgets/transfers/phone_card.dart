@@ -27,7 +27,10 @@ class _PhoneCardState extends State<PhoneCard> {
             child: Text(
               t.error!,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12, color: bad),
+              style: TextStyle(
+                fontSize: 12,
+                color: t.errorIsInfo ? champagne : bad,
+              ),
             ),
           ),
         );
@@ -51,7 +54,7 @@ class _PhoneCardState extends State<PhoneCard> {
                   children: [
                     Expanded(
                       child: Text(
-                        t.selected[i].file.name,
+                        t.selected[i].name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 13, color: text),
@@ -110,7 +113,7 @@ class _PhoneCardState extends State<PhoneCard> {
                 'Preparando archivos…',
                 style: TextStyle(fontSize: 14, color: text),
               ),
-              Text('Leyendo la información de los archivos', style: small),
+              Text('Comprobando la conexión con la PC', style: small),
             ],
           ),
           Phase.ready => Column(

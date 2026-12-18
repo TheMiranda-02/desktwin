@@ -5,6 +5,7 @@ import '../screens/transfers_screen.dart';
 import 'app_background.dart';
 import 'side_menu.dart';
 import 'home/header_card.dart';
+import '../screens/pairing_screen.dart';
 
 class PageShell extends StatefulWidget {
   const PageShell({
@@ -31,6 +32,7 @@ class _PageShellState extends State<PageShell> {
     final Widget? page = switch (label) {
       'Inicio' => HomeScreen(pcName: widget.pcName),
       'Transferencias' => TransfersScreen(pcName: widget.pcName),
+      'Conexión PC' => const PairingScreen(autoEnter: false),
       _ => null,
     };
     if (page == null) {

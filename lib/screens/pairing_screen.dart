@@ -11,7 +11,11 @@ import '../widgets/glass_card.dart';
 import 'home_screen.dart';
 
 class PairingScreen extends StatefulWidget {
-  const PairingScreen({super.key});
+  const PairingScreen({super.key, this.autoEnter = true});
+
+  /// Si ya hay una PC vinculada, entra al inicio sin esperar a que responda.
+  final bool autoEnter;
+
   @override
   State<PairingScreen> createState() => _PairingScreenState();
 }
@@ -27,11 +31,19 @@ class _PairingScreenState extends State<PairingScreen> {
     restore();
   }
 
+  void goHome() => Navigator.pushReplacement(
+    context,
+    MaterialPageRoute(builder: (_) => HomeScreen(pcName: link?.name ?? 'PC')),
+  );
+
   Future<void> restore() async {
     link = await PcLink.saved();
     if (!mounted) return;
+    if (link != null && widget.autoEnter) {
+      goHome();
+      return;
+    }
     setState(() {});
-    if (link != null) reconnect();
   }
 
   Future<void> run(Future<void> Function() action) async {
@@ -58,14 +70,7 @@ class _PairingScreenState extends State<PairingScreen> {
     }
     if (!mounted) return;
     setState(() => busy = false);
-    if (connected) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => HomeScreen(pcName: link?.name ?? 'PC'),
-        ),
-      );
-    }
+    if (connected) goHome();
   }
 
   Future<void> pairWith(PcLink target, String code) => run(() async {
@@ -148,7 +153,7 @@ class _PairingScreenState extends State<PairingScreen> {
         const SizedBox(height: 4),
         Text(
           error ??
-              (connected
+              (link != null
                   ? '${link?.name} · ${link?.host}'
                   : 'Usa el mismo Wi-Fi en ambos equipos'),
           textAlign: TextAlign.center,
@@ -180,6 +185,10 @@ class _PairingScreenState extends State<PairingScreen> {
           FilledButton(
             onPressed: busy ? null : reconnect,
             child: const Text('Reconectar'),
+          ),
+          TextButton(
+            onPressed: busy ? null : goHome,
+            child: const Text('Ir al inicio'),
           ),
           TextButton(
             onPressed: busy ? null : forget,

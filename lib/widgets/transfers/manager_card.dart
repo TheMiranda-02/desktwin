@@ -16,6 +16,9 @@ class ManagerCard extends StatelessWidget {
       listenable: t,
       builder: (_, _) {
         final sending = t.phase == Phase.sending && t.currentName != null;
+        final waiting = t.pending.where((f) => f != t.current).toList();
+        final canSend =
+            t.pcOnline && waiting.isNotEmpty && t.phase != Phase.sending;
         return GlassCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -47,12 +50,31 @@ class ManagerCard extends StatelessWidget {
                         sending ? 1 : 0,
                         [if (sending) _Active(t)],
                       ),
-                      const _Section(
+                      _Section(
                         'Pendientes',
-                        'Esperando conexión con la PC',
-                        champagne,
-                        0,
-                        [],
+                        t.pcOnline
+                            ? 'PC disponible'
+                            : 'Esperando conexión con la PC',
+                        t.pcOnline ? ok : champagne,
+                        waiting.length,
+                        [
+                          for (final f in waiting)
+                            _Pending(f, () => t.removePending(f)),
+                        ],
+                        action: canSend
+                            ? TextButton(
+                                onPressed: t.sendPending,
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  minimumSize: Size.zero,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                ),
+                                child: const Text('Enviar'),
+                              )
+                            : null,
                       ),
                       _Section(
                         'Completadas',
@@ -74,11 +96,19 @@ class ManagerCard extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section(this.title, this.tag, this.color, this.count, this.children);
+  const _Section(
+    this.title,
+    this.tag,
+    this.color,
+    this.count,
+    this.children, {
+    this.action,
+  });
   final String title, tag;
   final Color color;
   final int count;
   final List<Widget> children;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -104,6 +134,7 @@ class _Section extends StatelessWidget {
               ),
             ),
             const Spacer(),
+            ?action,
             Text(tag, style: TextStyle(fontSize: 12, color: color)),
           ],
         ),
@@ -175,6 +206,45 @@ class _Active extends StatelessWidget {
             const SizedBox(width: 8),
             Text('${(t.currentProgress * 100).round()}%', style: mono),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Pending extends StatelessWidget {
+  const _Pending(this.item, this.onRemove);
+  final QueuedFile item;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final mono = GoogleFonts.ubuntuMono(fontSize: 12, color: muted);
+    return Row(
+      children: [
+        const Icon(Icons.schedule, size: 16, color: champagne),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            item.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, color: text),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(formatBytes(item.size), style: mono),
+        const SizedBox(width: 8),
+        const Text(
+          'En cola en el celular',
+          style: TextStyle(fontSize: 12, color: champagne),
+        ),
+        IconButton(
+          onPressed: onRemove,
+          tooltip: 'Quitar de la cola',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+          icon: const Icon(Icons.close, size: 16, color: muted),
         ),
       ],
     );
