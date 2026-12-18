@@ -6,6 +6,7 @@ import '../../transfers/transfer_controller.dart';
 import '../../utils/format_bytes.dart';
 import '../dashed_box.dart';
 import '../glass_card.dart';
+import '../../net/pc_status.dart';
 
 class PhoneCard extends StatefulWidget {
   const PhoneCard({super.key, required this.pcName});
@@ -231,19 +232,26 @@ class _PhoneCardState extends State<PhoneCard> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ok.withAlpha(35),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'En línea',
-                    style: TextStyle(fontSize: 12, color: ok),
-                  ),
+                ListenableBuilder(
+                  listenable: PcStatus.instance,
+                  builder: (_, _) {
+                    final up = PcStatus.instance.online;
+                    final color = up ? ok : champagne;
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withAlpha(35),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        up ? 'PC en línea' : 'PC sin conexión',
+                        style: TextStyle(fontSize: 12, color: color),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

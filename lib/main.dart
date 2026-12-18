@@ -6,6 +6,7 @@ import 'app_keys.dart';
 import 'screens/pairing_screen.dart';
 import 'theme/app_colors.dart';
 import 'transfers/transfer_controller.dart';
+import 'net/pc_status.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -14,6 +15,7 @@ Future<void> main() async {
     DeviceOrientation.landscapeRight,
   ]);
   await TransferController.instance.load();
+  PcStatus.instance.start();
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,

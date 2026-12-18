@@ -6,6 +6,7 @@ import 'app_background.dart';
 import 'side_menu.dart';
 import 'home/header_card.dart';
 import '../screens/pairing_screen.dart';
+import '../net/pc_status.dart';
 
 class PageShell extends StatefulWidget {
   const PageShell({
@@ -23,6 +24,11 @@ class PageShell extends StatefulWidget {
 class _PageShellState extends State<PageShell> {
   static const speed = Duration(milliseconds: 220);
   bool open = false;
+  @override
+  void initState() {
+    super.initState();
+    PcStatus.instance.check();
+  }
 
   void setMenu(bool value) => setState(() => open = value);
 
