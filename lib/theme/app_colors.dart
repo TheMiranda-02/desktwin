@@ -9,3 +9,4 @@ const text = Color(0xFFF4F5F6),
 const steel = Color(0xFF8296A3),
     ok = Color(0xFF34D399),
     bad = Color(0xFFFF897D);
+const champagne = Color(0xFFC8B9A6);

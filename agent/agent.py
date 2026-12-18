@@ -1,10 +1,12 @@
-"""Agente de SecondPanel: vincula, envía datos y controla multimedia."""
+"""Agente de SecondPanel: vincula, envía datos, controla multimedia y recibe archivos."""
 import json
+import re
 import secrets
 import shutil
 import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 import psutil
 
@@ -12,6 +14,7 @@ import media
 
 PORT = 8765
 TOKEN_FILE = Path.home() / ".secondpanel_token"
+DEST = Path.home() / "Downloads" / "SecondPanel"
 code = f"{secrets.randbelow(10**6):06d}"
 attempts = 0
 
@@ -20,11 +23,24 @@ def same(a, b):
     return secrets.compare_digest(a.encode(), b.encode())
 
 
+def free_path(name):
+    """Nombre seguro y que no pise un archivo existente."""
+    name = re.sub(r'[<>:"|?*\x00-\x1f]', "_", Path(name.replace("\\", "/")).name)
+    name = name.strip(" .") or "archivo"
+    DEST.mkdir(parents=True, exist_ok=True)
+    base = Path(name)
+    target, n = DEST / name, 1
+    while target.exists():
+        target = DEST / f"{base.stem} ({n}){base.suffix}"
+        n += 1
+    return target
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 5
 
     def log_message(self, *args):
-        pass  # Sin una línea en la consola por cada consulta.
+        pass
 
     def reply(self, status, data=None):
         body = json.dumps(data or {}).encode()
@@ -38,6 +54,34 @@ class Handler(BaseHTTPRequestHandler):
         token = TOKEN_FILE.read_text() if TOKEN_FILE.exists() else ""
         sent = self.headers.get("Authorization", "")
         return bool(token) and same(sent, f"Bearer {token}")
+
+    def upload(self):
+        query = parse_qs(urlparse(self.path).query)
+        name = unquote(query.get("name", [""])[0])
+        try:
+            size = int(self.headers.get("Content-Length", -1))
+        except ValueError:
+            size = -1
+        if size < 0:
+            return self.reply(400)
+        target = free_path(name)
+        part = target.with_name(target.name + ".part")
+        received = 0
+        try:
+            with open(part, "wb") as out:
+                while received < size:
+                    chunk = self.rfile.read(min(65536, size - received))
+                    if not chunk:
+                        raise ConnectionError("envío interrumpido")
+                    out.write(chunk)
+                    received += len(chunk)
+            part.replace(target)
+        except OSError:
+            part.unlink(missing_ok=True)
+            self.close_connection = True
+            return
+        print(f"Recibido: {target.name}")
+        self.reply(200, {"saved": target.name})
 
     def do_GET(self):
         if not self.authorized():
@@ -60,6 +104,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global code, attempts
+        if self.path.startswith("/upload"):
+            if not self.authorized():
+                return self.reply(401)
+            return self.upload()
         if self.path.startswith("/media/"):
             if not self.authorized():
                 return self.reply(401)
@@ -84,7 +132,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         token = secrets.token_urlsafe(32)
         TOKEN_FILE.write_text(token)
-        code = ""  # El código sirve una sola vez.
+        code = ""
         print("Teléfono vinculado.")
         self.reply(200, {"token": token, "name": socket.gethostname()})
 
@@ -101,6 +149,7 @@ def local_ip():
 if __name__ == "__main__":
     ip = local_ip()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server.daemon_threads = True
     print(f"IP: {ip}   Código: {code}")
     try:
         import qrcode

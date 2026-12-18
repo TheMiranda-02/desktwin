@@ -4,9 +4,15 @@ import '../theme/app_colors.dart';
 import 'aura_border.dart';
 
 class SideMenu extends StatelessWidget {
-  const SideMenu({super.key, required this.open, required this.onClose});
+  const SideMenu({
+    super.key,
+    required this.open,
+    required this.current,
+    required this.onSelect,
+  });
   final bool open;
-  final VoidCallback onClose;
+  final String current;
+  final void Function(String label) onSelect;
 
   static const items = [
     (Icons.home, 'Inicio'),
@@ -39,7 +45,7 @@ class SideMenu extends StatelessWidget {
               ListTile(
                 dense: true,
                 visualDensity: VisualDensity.compact,
-                selected: label == 'Inicio',
+                selected: label == current,
                 selectedColor: text,
                 selectedTileColor: silver.withAlpha(35),
                 shape: RoundedRectangleBorder(
@@ -47,7 +53,7 @@ class SideMenu extends StatelessWidget {
                 ),
                 leading: Icon(icon, size: 20),
                 title: Text(label),
-                onTap: onClose,
+                onTap: () => onSelect(label),
               ),
           ],
         ),
