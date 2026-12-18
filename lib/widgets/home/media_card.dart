@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -23,6 +24,8 @@ class _MediaCardState extends State<MediaCard> {
   DateTime? syncedAt;
   bool loading = false;
   int requestSeq = 0;
+  String? coverId;
+  Uint8List? coverBytes;
 
   @override
   void initState() {
@@ -76,6 +79,8 @@ class _MediaCardState extends State<MediaCard> {
           result['playing'] == data['playing'];
       final serverPos = (result['position'] as num?)?.toDouble() ?? 0;
       final drift = (serverPos - currentPosition).abs();
+      final String? nextCover = result['cover'] as String?;
+      final coverChanged = nextCover != coverId;
 
       setState(() {
         data = result;
@@ -83,12 +88,32 @@ class _MediaCardState extends State<MediaCard> {
           basePosition = serverPos;
           syncedAt = DateTime.now().subtract(halfRtt);
         }
+        if (nextCover == null) {
+          coverId = null;
+          coverBytes = null;
+        } else if (coverChanged) {
+          coverId = nextCover;
+          coverBytes = null;
+        }
       });
+      if (nextCover != null && coverChanged) {
+        loadCover(nextCover);
+      }
     } catch (_) {
       // Mantiene el estado actual ante un microcorte de red.
     } finally {
       if (seq == requestSeq) loading = false;
     }
+  }
+
+  Future<void> loadCover(String id) async {
+    try {
+      final link = await PcLink.saved();
+      if (link == null) return;
+      final bytes = await link.bytes('/media/cover');
+      if (!mounted || coverId != id) return;
+      setState(() => coverBytes = bytes);
+    } catch (_) {}
   }
 
   Future<void> send(String action) async {
@@ -116,7 +141,22 @@ class _MediaCardState extends State<MediaCard> {
         children: [
           Row(
             children: [
-              const Icon(Icons.music_note, size: 32, color: steel),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: coverBytes != null
+                    ? Image.memory(
+                        coverBytes!,
+                        width: 44,
+                        height: 44,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                      )
+                    : const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(Icons.music_note, size: 32, color: steel),
+                      ),
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

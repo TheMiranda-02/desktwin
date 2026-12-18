@@ -129,6 +129,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"name": socket.gethostname()})
         if self.path == "/media":
             return self.reply(200, media.now_playing())
+        if self.path == "/media/cover":
+            data, content_type = media.get_cover()
+            if not data:
+                return self.reply(404)
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path == "/stats":
             ram = psutil.virtual_memory()
             disk = shutil.disk_usage(Path.home().anchor)

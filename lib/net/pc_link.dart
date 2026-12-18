@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,6 +82,26 @@ class PcLink {
       final data = await utf8.decoder.bind(res).join();
       if (res.statusCode != 200) throw HttpException('${res.statusCode}');
       return data.isEmpty ? {} : jsonDecode(data) as Map<String, dynamic>;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<Uint8List?> bytes(String path) async {
+    final client = newClient();
+    try {
+      final req = await client.getUrl(uri(path));
+      if (token != null) req.headers.set('Authorization', 'Bearer $token');
+      final res = await req.close().timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) {
+        await res.drain<void>();
+        return null;
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in res) {
+        builder.add(chunk);
+      }
+      return builder.takeBytes();
     } finally {
       client.close(force: true);
     }
