@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../net/pc_link.dart';
 import 'stat_card.dart';
 
 class StatsRow extends StatefulWidget {
@@ -36,26 +34,13 @@ class _StatsRowState extends State<StatsRow> {
     if (busy || (state != null && state != AppLifecycleState.resumed)) return;
     busy = true;
     Map<String, dynamic>? result;
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
     try {
-      final p = await SharedPreferences.getInstance();
-      final uri = Uri(
-        scheme: 'http',
-        host: p.getString('ip'),
-        port: p.getInt('port') ?? 8765,
-        path: '/stats',
-      );
-      final req = await client.getUrl(uri);
-      req.headers.set('Authorization', 'Bearer ${p.getString('token')}');
-      final res = await req.close().timeout(const Duration(seconds: 3));
-      final body = await utf8.decoder.bind(res).join();
-      if (res.statusCode == 200) result = jsonDecode(body);
+      final link = await PcLink.saved();
+      if (link != null) result = await link.request('GET', '/stats');
     } catch (_) {
       // Sin conexión: las cards muestran guiones.
-    } finally {
-      client.close(force: true);
-      busy = false;
     }
+    busy = false;
     if (mounted) setState(() => data = result);
   }
 

@@ -1,11 +1,10 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../net/pc_link.dart';
 import '../../theme/app_colors.dart';
 import '../glass_card.dart';
 import 'wave_line.dart';
@@ -20,10 +19,10 @@ class _MediaCardState extends State<MediaCard> {
   Map<String, dynamic> data = {};
   Timer? syncTimer;
   Timer? tickTimer;
-  SharedPreferences? prefs;
   double basePosition = 0;
   DateTime? syncedAt;
   bool loading = false;
+  int requestSeq = 0;
 
   @override
   void initState() {
@@ -42,25 +41,10 @@ class _MediaCardState extends State<MediaCard> {
     super.dispose();
   }
 
-  Future<String> call(String method, String path) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
-    try {
-      final p = prefs ??= await SharedPreferences.getInstance();
-      final uri = Uri(
-        scheme: 'http',
-        host: p.getString('ip'),
-        port: p.getInt('port') ?? 8765,
-        path: path,
-      );
-      final req = await client.openUrl(method, uri);
-      req.headers.set('Authorization', 'Bearer ${p.getString('token')}');
-      final res = await req.close().timeout(const Duration(seconds: 3));
-      final body = await utf8.decoder.bind(res).join();
-      if (res.statusCode != 200) throw const HttpException('rechazado');
-      return body;
-    } finally {
-      client.close(force: true);
-    }
+  Future<Map<String, dynamic>> call(String method, String path) async {
+    final link = await PcLink.saved();
+    if (link == null) throw const HttpException('sin vinculación');
+    return link.request(method, path);
   }
 
   double get currentPosition {
@@ -72,15 +56,19 @@ class _MediaCardState extends State<MediaCard> {
     return duration > 0 ? next.clamp(0.0, duration.toDouble()) : next;
   }
 
-  Future<void> load() async {
+  Future<void> load({bool force = false}) async {
     final state = WidgetsBinding.instance.lifecycleState;
-    if (loading || (state != null && state != AppLifecycleState.resumed)) return;
+    if ((!force && loading) ||
+        (state != null && state != AppLifecycleState.resumed)) {
+      return;
+    }
     loading = true;
+    final seq = ++requestSeq;
     try {
       final started = DateTime.now();
-      final Map<String, dynamic> result = jsonDecode(await call('GET', '/media'));
+      final result = await call('GET', '/media');
       final halfRtt = DateTime.now().difference(started) ~/ 2;
-      if (!mounted) return;
+      if (!mounted || seq != requestSeq) return;
 
       final sameTrack =
           result['title'] == data['title'] &&
@@ -99,7 +87,7 @@ class _MediaCardState extends State<MediaCard> {
     } catch (_) {
       // Mantiene el estado actual ante un microcorte de red.
     } finally {
-      loading = false;
+      if (seq == requestSeq) loading = false;
     }
   }
 
@@ -107,7 +95,7 @@ class _MediaCardState extends State<MediaCard> {
     try {
       await call('POST', '/media/$action');
       await Future.delayed(const Duration(milliseconds: 250));
-      await load();
+      await load(force: true);
     } catch (_) {}
   }
 

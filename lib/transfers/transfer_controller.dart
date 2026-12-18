@@ -3,7 +3,8 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import '../net/pc_link.dart';
 
 enum Phase { idle, preparing, ready, sending, completed }
 
@@ -67,11 +68,8 @@ class TransferController extends ChangeNotifier {
 
   Future<void> send() async {
     if (phase != Phase.ready || selected.isEmpty) return;
-    final prefs = await SharedPreferences.getInstance();
-    final host = prefs.getString('ip');
-    final token = prefs.getString('token');
-    final port = prefs.getInt('port') ?? 8765;
-    if (host == null || token == null) {
+    final link = await PcLink.saved();
+    if (link == null) {
       error = 'Vincula tu PC primero';
       notifyListeners();
       return;
@@ -95,16 +93,18 @@ class TransferController extends ChangeNotifier {
       currentSent = 0;
       notifyListeners();
       try {
-        await _upload(item, host, port, token);
+        await _upload(item, link);
         doneBytes += item.size;
         completed.insert(
           0,
           DoneItem(item.file.name, item.size, DateTime.now()),
         );
         if (completed.length > 30) completed.removeLast();
-      } catch (_) {
+      } catch (e) {
         error = _cancelled
             ? 'Envío cancelado'
+            : e is HandshakeException
+            ? 'Esta PC no coincide con la vinculada. Vincula de nuevo.'
             : 'No se pudo enviar ${item.file.name}. Revisa que la PC esté encendida.';
         selected = queue.sublist(i); // lo que falta se queda para reintentar
         currentName = null;
@@ -124,20 +124,14 @@ class TransferController extends ChangeNotifier {
     });
   }
 
-  Future<void> _upload(Picked item, String host, int port, String token) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+  Future<void> _upload(Picked item, PcLink link) async {
+    final client = link.newClient();
     _client = client;
     try {
       final req = await client.postUrl(
-        Uri(
-          scheme: 'http',
-          host: host,
-          port: port,
-          path: '/upload',
-          queryParameters: {'name': item.file.name},
-        ),
+        link.uri('/upload', {'name': item.file.name}),
       );
-      req.headers.set('Authorization', 'Bearer $token');
+      req.headers.set('Authorization', 'Bearer ${link.token}');
       req.headers.contentType = ContentType.binary;
       req.contentLength = item.size;
 

@@ -1,26 +1,65 @@
-"""Agente de SecondPanel: vincula, envía datos, controla multimedia y recibe archivos."""
+"""Agente de SecondPanel: conexión cifrada (HTTPS), vinculación por QR y recepción de archivos."""
+import datetime
+import hashlib
 import json
 import re
 import secrets
 import shutil
 import socket
+import ssl
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 import psutil
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 
 import media
 
 PORT = 8765
-TOKEN_FILE = Path.home() / ".secondpanel_token"
-DEST = Path.home() / "Downloads" / "SecondPanel"
+HOME = Path.home()
+CONFIG = HOME / ".secondpanel"
+CERT_FILE, KEY_FILE = CONFIG / "cert.pem", CONFIG / "key.pem"
+TOKEN_FILE = HOME / ".secondpanel_token"
+DEST = HOME / "Downloads" / "SecondPanel"
 code = f"{secrets.randbelow(10**6):06d}"
 attempts = 0
 
 
 def same(a, b):
     return secrets.compare_digest(a.encode(), b.encode())
+
+
+def load_certificate():
+    """Crea (una sola vez) el certificado propio de esta PC y devuelve su huella."""
+    if not (CERT_FILE.exists() and KEY_FILE.exists()):
+        CONFIG.mkdir(exist_ok=True)
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "SecondPanel")])
+        now = datetime.datetime.now(datetime.timezone.utc)
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=3650))
+            .sign(key, hashes.SHA256())
+        )
+        KEY_FILE.write_bytes(key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ))
+        CERT_FILE.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    der = x509.load_pem_x509_certificate(CERT_FILE.read_bytes()).public_bytes(
+        serialization.Encoding.DER)
+    return hashlib.sha256(der).hexdigest()
 
 
 def free_path(name):
@@ -137,6 +176,15 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"token": token, "name": socket.gethostname()})
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # Conexiones que no hablan TLS o se cortan: ruido normal, no se muestra.
+        if not isinstance(sys.exc_info()[1], (OSError, ValueError)):
+            super().handle_error(request, client_address)
+
+
 def local_ip():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
@@ -147,15 +195,24 @@ def local_ip():
 
 
 if __name__ == "__main__":
+    fingerprint = load_certificate()
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(CERT_FILE, KEY_FILE)
+
+    server = Server(("0.0.0.0", PORT), Handler)
+    # El saludo TLS se hace en el hilo de cada conexión, no en el principal.
+    server.socket = context.wrap_socket(
+        server.socket, server_side=True, do_handshake_on_connect=False)
+
     ip = local_ip()
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    server.daemon_threads = True
     print(f"IP: {ip}   Código: {code}")
+    print(f"Huella: {fingerprint}")
     try:
         import qrcode
 
-        qr = qrcode.QRCode()
-        qr.add_data(f"secondpanel://pair?ip={ip}&port={PORT}&code={code}")
+        qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L)
+        qr.add_data(f"secondpanel://pair?ip={ip}&port={PORT}&code={code}&fp={fingerprint}")
         qr.print_ascii(invert=True)
     except ImportError:
         print("Para ver el QR: pip install qrcode")
